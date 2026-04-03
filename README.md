@@ -27,7 +27,27 @@ llm-tokenizer/
 
 ## 快速开始
 
-### 后端
+### 一键启动（推荐）
+
+**Linux / macOS:**
+```bash
+./start.sh
+```
+
+**Windows:**
+```cmd
+start.bat
+```
+
+该脚本会自动：
+- 检查并安装依赖（uv、pnpm）
+- 启动后端服务（http://localhost:8000）
+- 启动前端服务（http://localhost:5173）
+- 按 `Ctrl+C` 可停止服务
+
+### 手动启动
+
+#### 后端
 
 ```bash
 # 安装依赖
@@ -42,7 +62,7 @@ uv run main.py
 
 访问 API 文档：http://localhost:8000/docs
 
-### 前端
+#### 前端
 
 ```bash
 cd frontend
