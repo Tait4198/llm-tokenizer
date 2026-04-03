@@ -71,3 +71,8 @@ pnpm build
 
 - **后端**: Python 3.12, FastAPI, tokenizers, tiktoken
 - **前端**: React 18, Vite
+
+
+## 预览
+
+![截图](img/0001.png)
