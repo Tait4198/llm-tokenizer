@@ -64,33 +64,39 @@ def compute_token_positions_transformers(text: str, tokenizer) -> list[dict]:
 
 def compute_token_positions_tiktoken(text: str, encoding) -> list[dict]:
     """
-    计算tiktoken token的位置（通过逐个解码匹配）
+    计算tiktoken token的位置（基于字节偏移）
+    tiktoken 在字节级别工作，需要正确处理 UTF-8 多字节字符
     """
     tokens = encoding.encode(text, allowed_special="all")
     result = []
+    text_bytes = text.encode('utf-8')
 
-    # 逐个解码token并跟踪位置
-    current_pos = 0
+    # 逐个解码token获取其字节长度，跟踪字节位置
+    byte_pos = 0
     for token_id in tokens:
-        token_text = encoding.decode([token_id])
+        # 解码单个token为字节（即使UTF-8不完整也能获取字节）
+        token_bytes = encoding.decode([token_id]).encode('utf-8')
+        byte_length = len(token_bytes)
 
-        # 在原文中查找该token文本的位置
-        # 从当前位置开始查找
-        found_start = text.find(token_text, current_pos)
-        if found_start == -1:
-            # 如果找不到，可能是因为编码问题，使用当前位置
-            found_start = current_pos
-            found_end = current_pos + len(token_text)
-        else:
-            found_end = found_start + len(token_text)
-            current_pos = found_end
+        # 从原文中提取对应的字节片段
+        byte_start = byte_pos
+        byte_end = byte_pos + byte_length
+
+        # 将字节片段解码为文本
+        token_text = text_bytes[byte_start:byte_end].decode('utf-8', errors='replace')
+
+        # 计算字符位置
+        char_start = len(text_bytes[:byte_start].decode('utf-8', errors='replace'))
+        char_end = len(text_bytes[:byte_end].decode('utf-8', errors='replace'))
 
         result.append({
             "id": token_id,
             "text": token_text,
-            "start": found_start,
-            "end": found_end
+            "start": char_start,
+            "end": char_end
         })
+
+        byte_pos = byte_end
 
     return result
 
