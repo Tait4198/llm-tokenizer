@@ -412,6 +412,41 @@ select:focus {
   background: var(--token-bg);
   border: 1px solid var(--token-border);
   font-size: 0.82rem;
+  position: relative;
+}
+
+.highlight-token.byte-token {
+  border-style: dashed;
+  opacity: 0.75;
+  cursor: help;
+}
+
+/* 字节级token悬停tooltip - 显示在下方避免被裁剪 */
+.highlight-token.byte-token::after {
+  content: "字节: " attr(data-byte-hex) "\A\A Byte-level BPE: 该字符在训练数据中出现频率较低，被拆分成字节级 token";
+  position: absolute;
+  top: 100%;
+  left: 0;
+  margin-top: 4px;
+  padding: 10px 14px;
+  background: #1a1a2e;
+  color: #fff;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s, visibility 0.2s;
+  z-index: 9999;
+  min-width: 320px;
+  pointer-events: none;
+}
+
+.highlight-token.byte-token:hover::after {
+  opacity: 1;
+  visibility: visible;
 }
 
 .details-panel .panel-header {

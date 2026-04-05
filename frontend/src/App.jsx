@@ -2,8 +2,7 @@ import { useEffect, useState } from "react";
 import {
   fetchTokenizers,
   getApiBaseUrl,
-  tokenize,
-  visualize
+  tokenize
 } from "./api";
 
 const SAMPLE_TEXT =
@@ -20,13 +19,25 @@ function TokenBadge({ token }) {
 
 function HighlightToken({ token }) {
   const hue = (token.id * 37) % 360;
-  const style = {
-    "--token-bg": `hsl(${hue} 85% 88%)`,
-    "--token-border": `hsl(${hue} 70% 42%)`
-  };
+  const isByteToken = token.is_byte_token;
+
+  const style = isByteToken
+    ? {
+        "--token-bg": `hsl(${hue} 30% 92%)`,
+        "--token-border": `hsl(${hue} 30% 55%)`
+      }
+    : {
+        "--token-bg": `hsl(${hue} 85% 88%)`,
+        "--token-border": `hsl(${hue} 70% 42%)`
+      };
 
   return (
-    <span className="highlight-token" style={style} title={`#${token.id}`}>
+    <span
+      className={`highlight-token ${isByteToken ? "byte-token" : ""}`}
+      style={style}
+      data-token-id={token.id}
+      data-byte-hex={isByteToken ? token.byte_hex : ""}
+    >
       {token.text || " "}
     </span>
   );
@@ -37,13 +48,11 @@ export default function App() {
   const [selectedTokenizer, setSelectedTokenizer] = useState("deepseek");
   const [text, setText] = useState(SAMPLE_TEXT);
   const [showTokens, setShowTokens] = useState(true);
-  const [withPositions, setWithPositions] = useState(true);
   const [tokenizeResult, setTokenizeResult] = useState(null);
   const [visualizeResult, setVisualizeResult] = useState(null);
   const [loading, setLoading] = useState({
     tokenizers: true,
-    tokenize: false,
-    visualize: false
+    tokenize: false
   });
   const [error, setError] = useState("");
 
@@ -87,14 +96,15 @@ export default function App() {
     setError("");
     setLoading((current) => ({ ...current, tokenize: true }));
     try {
+      // 执行分词时自动生成高亮（with_positions=true）
       const data = await tokenize({
         text,
         tokenizer: selectedTokenizer,
         show_tokens: showTokens,
-        with_positions: withPositions
+        with_positions: true
       });
       setTokenizeResult(data);
-      if (withPositions && data.token_details) {
+      if (data.token_details) {
         setVisualizeResult({
           text: data.text,
           tokenizer: data.tokenizer,
@@ -108,22 +118,6 @@ export default function App() {
       setError(requestError.message);
     } finally {
       setLoading((current) => ({ ...current, tokenize: false }));
-    }
-  }
-
-  async function handleVisualize() {
-    setError("");
-    setLoading((current) => ({ ...current, visualize: true }));
-    try {
-      const data = await visualize({
-        text,
-        tokenizer: selectedTokenizer
-      });
-      setVisualizeResult(data);
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setLoading((current) => ({ ...current, visualize: false }));
     }
   }
 
@@ -196,14 +190,6 @@ export default function App() {
               />
               <span>返回 token 文本</span>
             </label>
-            <label className="toggle">
-              <input
-                type="checkbox"
-                checked={withPositions}
-                onChange={(event) => setWithPositions(event.target.checked)}
-              />
-              <span>返回位置信息</span>
-            </label>
 
             <div className="meta-card-inline">
               {currentTokenizerMeta?.vocabulary_size ? (
@@ -212,7 +198,7 @@ export default function App() {
             </div>
           </div>
 
-          <div className="action-row action-row-split">
+          <div className="action-row">
             <button
               type="button"
               className="primary-button"
@@ -220,14 +206,6 @@ export default function App() {
               disabled={!text.trim() || loading.tokenize}
             >
               {loading.tokenize ? "分词中..." : "执行分词"}
-            </button>
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={handleVisualize}
-              disabled={!text.trim() || loading.visualize}
-            >
-              {loading.visualize ? "生成中..." : "生成高亮"}
             </button>
           </div>
 
@@ -291,7 +269,7 @@ export default function App() {
                 />
               ))
             ) : (
-              <p className="empty-state">点击"生成高亮"或在分词时返回位置信息。</p>
+              <p className="empty-state">点击"执行分词"生成高亮视图。</p>
             )}
           </div>
         </article>
@@ -307,7 +285,7 @@ export default function App() {
             </span>
           </div>
           {tokenizeResult?.token_details?.length || tokenizeResult?.token_strings?.length ? null : (
-            <p className="empty-state-inline">勾选"返回 token 文本"或"返回位置信息"后再执行分词。</p>
+            <p className="empty-state-inline">点击"执行分词"查看token详情。</p>
           )}
           <div className="token-grid">
             {tokenizeResult?.token_details?.length

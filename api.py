@@ -69,31 +69,64 @@ def compute_token_positions_tiktoken(text: str, encoding) -> list[dict]:
     """
     tokens = encoding.encode(text, allowed_special="all")
     result = []
-    text_bytes = text.encode('utf-8')
 
-    # 逐个解码token获取其字节长度，跟踪字节位置
+    # 使用 decode_tokens_bytes 获取每个token的原始字节
+    # 注意：decode([token_id]) 对于不完整UTF-8序列会返回替换字符，导致字节长度错误
+    token_bytes_list = encoding.decode_tokens_bytes(tokens)
+
+    # 预计算每个字符的字节边界
+    char_byte_boundaries = []
     byte_pos = 0
-    for token_id in tokens:
-        # 解码单个token为字节（即使UTF-8不完整也能获取字节）
-        token_bytes = encoding.decode([token_id]).encode('utf-8')
-        byte_length = len(token_bytes)
+    for char in text:
+        char_bytes = char.encode('utf-8')
+        char_byte_boundaries.append((byte_pos, byte_pos + len(char_bytes)))
+        byte_pos += len(char_bytes)
 
-        # 从原文中提取对应的字节片段
+    def get_char_positions(byte_start: int, byte_end: int) -> tuple[int, int]:
+        """根据字节位置计算字符位置"""
+        # 找出字节范围覆盖的字符
+        char_start = len(text)  # 初始化为最大值
+        char_end = 0
+
+        for i, (cb_start, cb_end) in enumerate(char_byte_boundaries):
+            # 如果字符的字节范围与token字节范围有交集
+            if cb_end > byte_start and cb_start < byte_end:
+                if i < char_start:
+                    char_start = i
+                if i >= char_end:
+                    char_end = i + 1
+
+        return char_start, char_end
+
+    byte_pos = 0
+    for token_id, token_bytes in zip(tokens, token_bytes_list):
+        byte_length = len(token_bytes)
         byte_start = byte_pos
         byte_end = byte_pos + byte_length
 
-        # 将字节片段解码为文本
-        token_text = text_bytes[byte_start:byte_end].decode('utf-8', errors='replace')
-
         # 计算字符位置
-        char_start = len(text_bytes[:byte_start].decode('utf-8', errors='replace'))
-        char_end = len(text_bytes[:byte_end].decode('utf-8', errors='replace'))
+        char_start, char_end = get_char_positions(byte_start, byte_end)
+
+        # 尝试解码token字节
+        # 如果是完整的UTF-8序列，显示解码文本
+        # 如果是不完整的多字节序列，记录字节十六进制并标记为字节级token
+        try:
+            token_text = token_bytes.decode('utf-8')
+            is_byte_token = False
+            byte_hex = None
+        except UnicodeDecodeError:
+            # 字节级token：显示对应字符，但记录字节信息用于可视化
+            token_text = text[char_start:char_end]
+            is_byte_token = True
+            byte_hex = token_bytes.hex()
 
         result.append({
             "id": token_id,
             "text": token_text,
             "start": char_start,
-            "end": char_end
+            "end": char_end,
+            "is_byte_token": is_byte_token,
+            "byte_hex": byte_hex
         })
 
         byte_pos = byte_end
@@ -121,6 +154,8 @@ class TokenInfo(BaseModel):
     text: str
     start: int  # 在原文中的起始位置
     end: int    # 在原文中的结束位置
+    is_byte_token: bool = False  # 是否是字节级token（不完整UTF-8序列）
+    byte_hex: Optional[str] = None  # 字节十六进制表示（仅字节级token有）
 
 
 class TokenizeResponse(BaseModel):
@@ -314,14 +349,29 @@ def visualize(request: TokenizeRequest):
         for d in details:
             # 使用token_id生成一个稳定的颜色（HSL色系）
             hue = (d["id"] * 37) % 360  # 使用质数确保颜色分布均匀
-            color = f"hsl({hue}, 70%, 85%)"
-            border_color = f"hsl({hue}, 70%, 50%)"
+
+            # 判断是否是字节级token（不完整UTF-8序列）
+            is_byte_token = d.get("is_byte_token", False)
+
+            if is_byte_token:
+                # 字节级token：淡色背景、虚线边框、tooltip显示字节信息
+                color = f"hsl({hue}, 30%, 90%)"
+                border_color = f"hsl({hue}, 30%, 60%)"
+                border_style = "dashed"
+                byte_hex = d.get("byte_hex", "")
+                tooltip = f"title=\"字节: {byte_hex}\""
+            else:
+                # 完整字符token：正常高亮
+                color = f"hsl({hue}, 70%, 85%)"
+                border_color = f"hsl({hue}, 70%, 50%)"
+                border_style = "solid"
+                tooltip = ""
 
             # 转义HTML特殊字符
             escaped_text = d["text"].replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
             html_parts.append(
-                f'<span style="background-color: {color}; border: 1px solid {border_color}; padding: 1px 2px; margin: 1px; border-radius: 3px;" data-token-id="{d["id"]}">{escaped_text}</span>'
+                f'<span style="background-color: {color}; border: 1px {border_style} {border_color}; padding: 1px 2px; margin: 1px; border-radius: 3px;" data-token-id="{d["id"]}" {tooltip}>{escaped_text}</span>'
             )
 
         html_template = "".join(html_parts)
